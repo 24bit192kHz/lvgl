@@ -339,6 +339,23 @@ void test_bidi_set_custom_neutrals(void)
     TEST_ASSERT_NOT_EQUAL(0, out[0]);
 }
 
+void test_bidi_custom_neutrals_are_letters_not_bytes(void)
+{
+    /*U+00B7 MIDDLE DOT is 0xC2 0xB7 in UTF-8*/
+    lv_bidi_set_custom_neutrals_static(" \xc2\xb7");
+    char out[32] = {0};
+
+    /*The neutral middle dot doesn't break the RTL run*/
+    const char dot[] = "\xd8\xb9 \xc2\xb7 \xd8\xb1";
+    lv_bidi_process_paragraph(dot, out, (uint32_t)strlen(dot), LV_BASE_DIR_LTR, NULL, 0);
+    TEST_ASSERT_EQUAL_STRING("\xd8\xb1 \xc2\xb7 \xd8\xb9", out);
+
+    /*U+00C2 equals the first byte of the middle dot, but it is not a neutral, so it ends the RTL run*/
+    const char circumflex[] = "\xd8\xb9\xc3\x82\xd8\xb1";
+    lv_bidi_process_paragraph(circumflex, out, (uint32_t)strlen(circumflex), LV_BASE_DIR_LTR, NULL, 0);
+    TEST_ASSERT_EQUAL_STRING(circumflex, out);
+}
+
 /*
  * Test 16: lv_bidi_get_logical_pos with bidi_txt == NULL.
  * Covers the NULL bidi_txt branch (internal buffer freed).

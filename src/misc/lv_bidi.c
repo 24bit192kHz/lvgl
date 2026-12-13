@@ -374,14 +374,19 @@ static bool lv_bidi_letter_is_rtl(uint32_t letter)
  */
 static bool lv_bidi_letter_is_neutral(uint32_t letter)
 {
-    uint16_t i;
     const char * neutrals = " \t\n\r.,:;'\"`!?%/\\-=()[]{}<>@#&$|";
     if(custom_neutrals) {
         neutrals = custom_neutrals;
     }
 
-    for(i = 0; neutrals[i] != '\0'; i++) {
-        if(letter == (uint32_t)neutrals[i]) return true;
+    /*Compare letters, not bytes: a neutral can take more bytes, e.g. U+00B7 is 0xC2 0xB7 in UTF-8*/
+    uint32_t i = 0;
+    while(neutrals[i] != '\0') {
+        uint32_t neutral;
+        if((uint8_t)neutrals[i] < 0x80) neutral = (uint8_t)neutrals[i++];
+        else neutral = lv_text_encoded_next(neutrals, &i);
+
+        if(letter == neutral) return true;
     }
 
     return false;
