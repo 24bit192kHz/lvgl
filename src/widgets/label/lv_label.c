@@ -1069,9 +1069,15 @@ static void draw_main(lv_event_t * e)
         }
     }
 
+    bool clip_to_txt = label->long_mode == LV_LABEL_LONG_MODE_SCROLL ||
+                       label->long_mode == LV_LABEL_LONG_MODE_SCROLL_CIRCULAR ||
+                       label->long_mode == LV_LABEL_LONG_MODE_CLIP;
+
+    /*Glyphs can reach out of the text area on the left and right (see LV_EVENT_REFR_EXT_DRAW_SIZE),
+     *so a text area next to the clip area can still have pixels in it*/
     lv_area_t txt_clip;
     bool is_common = lv_area_intersect(&txt_clip, &txt_coords, &layer->_clip_area);
-    if(!is_common) {
+    if(!is_common && (clip_to_txt || txt_coords.y1 > layer->_clip_area.y2 || txt_coords.y2 < layer->_clip_area.y1)) {
         return;
     }
 
@@ -1082,9 +1088,7 @@ static void draw_main(lv_event_t * e)
     }
 
     /*Clip to the text in some cases to avoid ugly overflows*/
-    if(label->long_mode == LV_LABEL_LONG_MODE_SCROLL ||
-       label->long_mode == LV_LABEL_LONG_MODE_SCROLL_CIRCULAR ||
-       label->long_mode == LV_LABEL_LONG_MODE_CLIP) {
+    if(clip_to_txt) {
         const lv_area_t clip_area_ori = layer->_clip_area;
         layer->_clip_area = txt_clip;
         lv_draw_label(layer, &label_draw_dsc, &txt_coords);

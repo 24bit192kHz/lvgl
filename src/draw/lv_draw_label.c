@@ -233,9 +233,9 @@ void lv_draw_label_iterate_characters(lv_layer_t * layer, const lv_area_t * clip
     const lv_font_t * font = dsc->font;
     int32_t w;
 
-    lv_area_t clipped_area;
-    bool clip_ok = lv_area_intersect(&clipped_area, coords, clip_area);
-    if(!clip_ok) return;
+    /*Glyphs can reach out of the text area on the left and right,
+     *so only the rows tell if the clip area can't be reached*/
+    if(coords->y1 > clip_area->y2 || coords->y2 < clip_area->y1) return;
 
     lv_text_align_t align = dsc->align;
     lv_base_dir_t base_dir = dsc->bidi_dir;

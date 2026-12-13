@@ -1188,4 +1188,31 @@ void test_label_pct_max_width_on_a_screen(void)
     lv_obj_delete(scr_label);
 }
 
+
+void test_label_glyph_next_to_the_clip_area_is_drawn(void)
+{
+    /*In Montserrat 14 "j" starts 2 px left of its letter position. With the label right of its
+     *parent, the left part of the "j" is still inside the parent.*/
+    lv_obj_t * parent = lv_obj_create(active_screen);
+    lv_obj_remove_style_all(parent);
+    lv_obj_set_size(parent, 20, 30);
+
+    lv_obj_t * j_label = lv_label_create(parent);
+    lv_obj_set_style_text_font(j_label, &lv_font_montserrat_14, 0);
+    lv_label_set_text(j_label, "j");
+    lv_obj_set_x(j_label, 20);
+
+    lv_draw_buf_t * snapshot = lv_snapshot_take(parent, LV_COLOR_FORMAT_ARGB8888);
+    TEST_ASSERT_NOT_NULL(snapshot);
+
+    uint32_t drawn = 0;
+    for(uint32_t y = 0; y < snapshot->header.h; y++) {
+        lv_color32_t * px = lv_draw_buf_goto_xy(snapshot, snapshot->header.w - 2, y);
+        drawn += px[0].alpha + px[1].alpha;
+    }
+    lv_draw_buf_destroy(snapshot);
+
+    TEST_ASSERT_GREATER_THAN(0, drawn);
+}
+
 #endif
