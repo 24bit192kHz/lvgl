@@ -709,8 +709,17 @@ void lv_obj_scrollbar_invalidate(lv_obj_t * obj)
 
     if(lv_area_get_size(&hor_area) <= 0 && lv_area_get_size(&ver_area) <= 0) return;
 
-    if(lv_area_get_size(&hor_area) > 0) lv_obj_invalidate_area(obj, &hor_area);
-    if(lv_area_get_size(&ver_area) > 0) lv_obj_invalidate_area(obj, &ver_area);
+    /*The shadow of the scrollbars is drawn out of their areas*/
+    int32_t ext = lv_obj_calculate_ext_draw_size(obj, LV_PART_SCROLLBAR);
+
+    if(lv_area_get_size(&hor_area) > 0) {
+        lv_area_increase(&hor_area, ext, ext);
+        lv_obj_invalidate_area(obj, &hor_area);
+    }
+    if(lv_area_get_size(&ver_area) > 0) {
+        lv_area_increase(&ver_area, ext, ext);
+        lv_obj_invalidate_area(obj, &ver_area);
+    }
 }
 
 void lv_obj_readjust_scroll(lv_obj_t * obj, lv_anim_enable_t anim_en)

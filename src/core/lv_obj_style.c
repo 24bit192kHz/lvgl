@@ -277,12 +277,17 @@ void lv_obj_refresh_style(lv_obj_t * obj, lv_part_t part, lv_style_prop_t prop)
 
     LV_PROFILER_STYLE_BEGIN;
 
-    lv_obj_invalidate(obj);
-
     bool is_layout_refr = lv_style_prop_has_flag(prop, LV_STYLE_PROP_FLAG_LAYOUT_UPDATE);
     bool is_ext_draw = lv_style_prop_has_flag(prop, LV_STYLE_PROP_FLAG_EXT_DRAW_UPDATE);
     bool is_inheritable = lv_style_prop_has_flag(prop, LV_STYLE_PROP_FLAG_INHERITABLE);
     bool is_layer_refr = lv_style_prop_has_flag(prop, LV_STYLE_PROP_FLAG_LAYER_UPDATE);
+
+    /*The scrollbars are drawn only in their own areas. If the property can't move or resize
+     *them (e.g. a color or opacity transition) only these areas need to be redrawn*/
+    bool scrollbar_only = part == LV_PART_SCROLLBAR && !is_layout_refr && !is_ext_draw && !is_layer_refr;
+
+    if(scrollbar_only) lv_obj_scrollbar_invalidate(obj);
+    else lv_obj_invalidate(obj);
 
     if(is_layout_refr && (part == LV_PART_ANY || part == LV_PART_MAIN)) {
         /*The layout is being resolved right now, so this change is already too late for
@@ -324,7 +329,8 @@ void lv_obj_refresh_style(lv_obj_t * obj, lv_part_t part, lv_style_prop_t prop)
         lv_obj_refresh_ext_draw_size(obj);
     }
 
-    lv_obj_invalidate(obj);
+    if(scrollbar_only) lv_obj_scrollbar_invalidate(obj);
+    else lv_obj_invalidate(obj);
 
     if(prop == LV_STYLE_PROP_ANY || (is_inheritable && (is_ext_draw || is_layout_refr))) {
         if(part != LV_PART_SCROLLBAR) {

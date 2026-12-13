@@ -243,4 +243,159 @@ void test_replace_style_with_state_stops_running_transition(void)
     lv_style_reset(&replacement_style);
 }
 
+#define MAX_INVALIDATED_AREAS 16
+static lv_area_t invalidated_areas[MAX_INVALIDATED_AREAS];
+static uint32_t invalidated_area_cnt;
+
+static void record_invalidated_area_cb(lv_event_t * e)
+{
+    const lv_area_t * area = lv_event_get_param(e);
+    if(invalidated_area_cnt < MAX_INVALIDATED_AREAS) invalidated_areas[invalidated_area_cnt] = *area;
+    invalidated_area_cnt++;
+}
+
+static void record_invalidated_areas(bool en)
+{
+    lv_display_remove_event_cb_with_user_data(lv_display_get_default(), record_invalidated_area_cb, NULL);
+    if(en) {
+        invalidated_area_cnt = 0;
+        lv_display_add_event_cb(lv_display_get_default(), record_invalidated_area_cb, LV_EVENT_INVALIDATE_AREA, NULL);
+    }
+}
+
+/* Check that something was invalidated, and all of it is in the scrollbars of `obj`. */
+static void assert_only_scrollbars_invalidated(lv_obj_t * obj)
+{
+    lv_area_t hor_area;
+    lv_area_t ver_area;
+    lv_obj_get_scrollbar_area(obj, &hor_area, &ver_area);
+
+    TEST_ASSERT_GREATER_THAN_UINT32(0, invalidated_area_cnt);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(MAX_INVALIDATED_AREAS, invalidated_area_cnt);
+    for(uint32_t i = 0; i < invalidated_area_cnt; i++) {
+        bool in_hor = lv_area_is_in(&invalidated_areas[i], &hor_area, 0);
+        bool in_ver = lv_area_is_in(&invalidated_areas[i], &ver_area, 0);
+        TEST_ASSERT_TRUE(in_hor || in_ver);
+    }
+}
+
+/* A rendered 100x100 Widget, scrollable in both directions, with only the given scrollbar styles. */
+static lv_obj_t * create_scrollable(lv_style_t * scrollbar_style, lv_style_t * scrollbar_scrolled_style)
+{
+    lv_obj_t * obj = lv_obj_create(lv_screen_active());
+    lv_obj_remove_style_all(obj);
+    lv_obj_set_size(obj, 100, 100);
+    lv_obj_add_style(obj, scrollbar_style, LV_PART_SCROLLBAR);
+    lv_obj_add_style(obj, scrollbar_scrolled_style, LV_PART_SCROLLBAR | LV_STATE_SCROLLED);
+
+    /*Transparent, so that `obj` is drawn too: state changes animate only rendered Widgets*/
+    lv_obj_t * content = lv_obj_create(obj);
+    lv_obj_remove_style_all(content);
+    lv_obj_set_size(content, 200, 200);
+
+    lv_refr_now(NULL);
+    return obj;
+}
+
+static void init_scrollbar_style(lv_style_t * style)
+{
+    lv_style_init(style);
+    lv_style_set_width(style, 4);
+    lv_style_set_pad_all(style, 10);
+    lv_style_set_bg_color(style, lv_color_black());
+    lv_style_set_bg_opa(style, LV_OPA_40);
+}
+
+/* The scrollbars are drawn only in their areas, so a redraw-only change must not
+ * redraw the whole Widget. */
+void test_scrollbar_redraw_state_invalidates_only_the_scrollbars(void)
+{
+    lv_style_t scrollbar;
+    init_scrollbar_style(&scrollbar);
+    lv_style_t scrollbar_scrolled;
+    lv_style_init(&scrollbar_scrolled);
+    lv_style_set_bg_opa(&scrollbar_scrolled, LV_OPA_COVER);
+    lv_obj_t * obj = create_scrollable(&scrollbar, &scrollbar_scrolled);
+
+    record_invalidated_areas(true);
+    lv_obj_add_state(obj, LV_STATE_SCROLLED);
+    assert_only_scrollbars_invalidated(obj);
+
+    record_invalidated_areas(true);
+    lv_obj_remove_state(obj, LV_STATE_SCROLLED);
+    assert_only_scrollbars_invalidated(obj);
+    record_invalidated_areas(false);
+
+    lv_obj_delete(obj);
+    lv_style_reset(&scrollbar);
+    lv_style_reset(&scrollbar_scrolled);
+}
+
+/* The default theme fades the scrollbars when scrolling starts and ends. Each step of
+ * such a transition must redraw only the scrollbars, not the whole Widget. */
+void test_scrollbar_transition_invalidates_only_the_scrollbars(void)
+{
+    static const lv_style_prop_t transition_props[] = {LV_STYLE_BG_OPA, LV_STYLE_PROP_INV};
+    lv_style_transition_dsc_t transition_dsc;
+    lv_style_transition_dsc_init(&transition_dsc, transition_props, lv_anim_path_linear, 100, 0, NULL);
+
+    lv_style_t scrollbar;
+    init_scrollbar_style(&scrollbar);
+    lv_style_set_transition(&scrollbar, &transition_dsc);
+    lv_style_t scrollbar_scrolled;
+    lv_style_init(&scrollbar_scrolled);
+    lv_style_set_bg_opa(&scrollbar_scrolled, LV_OPA_COVER);
+    lv_obj_t * obj = create_scrollable(&scrollbar, &scrollbar_scrolled);
+
+    lv_obj_add_state(obj, LV_STATE_SCROLLED);
+    /*Redraw, as an already invalidated Widget is not invalidated again*/
+    lv_refr_now(NULL);
+
+    record_invalidated_areas(true);
+    lv_tick_inc(50);
+    lv_anim_refr_now();
+    lv_opa_t bg_opa = lv_obj_get_style_bg_opa(obj, LV_PART_SCROLLBAR);
+    TEST_ASSERT_GREATER_THAN_UINT8(LV_OPA_40, bg_opa);
+    TEST_ASSERT_LESS_THAN_UINT8(LV_OPA_COVER, bg_opa);
+    assert_only_scrollbars_invalidated(obj);
+    record_invalidated_areas(false);
+
+    lv_obj_delete(obj);
+    lv_style_reset(&scrollbar);
+    lv_style_reset(&scrollbar_scrolled);
+}
+
+/* The shadow of a scrollbar is drawn out of its area, so it must be redrawn too. */
+void test_scrollbar_redraw_state_invalidates_the_scrollbar_shadow(void)
+{
+    lv_style_t scrollbar;
+    init_scrollbar_style(&scrollbar);
+    lv_style_set_shadow_width(&scrollbar, 8);
+    lv_style_set_shadow_opa(&scrollbar, LV_OPA_COVER);
+    lv_style_set_shadow_color(&scrollbar, lv_color_black());
+    lv_style_t scrollbar_scrolled;
+    lv_style_init(&scrollbar_scrolled);
+    lv_style_set_shadow_color(&scrollbar_scrolled, lv_palette_main(LV_PALETTE_RED));
+    lv_obj_t * obj = create_scrollable(&scrollbar, &scrollbar_scrolled);
+
+    lv_area_t hor_area;
+    lv_area_t ver_area;
+    lv_obj_get_scrollbar_area(obj, &hor_area, &ver_area);
+    lv_area_increase(&ver_area, 8 / 2, 8 / 2);
+
+    record_invalidated_areas(true);
+    lv_obj_add_state(obj, LV_STATE_SCROLLED);
+    record_invalidated_areas(false);
+
+    bool shadow_invalidated = false;
+    for(uint32_t i = 0; i < invalidated_area_cnt && i < MAX_INVALIDATED_AREAS; i++) {
+        if(lv_area_is_in(&ver_area, &invalidated_areas[i], 0)) shadow_invalidated = true;
+    }
+    TEST_ASSERT_TRUE(shadow_invalidated);
+
+    lv_obj_delete(obj);
+    lv_style_reset(&scrollbar);
+    lv_style_reset(&scrollbar_scrolled);
+}
+
 #endif

@@ -1775,8 +1775,13 @@ static void update_obj_state(lv_obj_t * obj, lv_state_t new_state)
         return;
     }
 
+    /*A redraw-only change of the scrollbar doesn't move or resize it, and the scrollbar
+     *has no styled children, so only the scrollbars need to be redrawn*/
+    bool scrollbar_only = cmp_res == LV_STYLE_STATE_CMP_DIFF_REDRAW && changed_part == LV_PART_SCROLLBAR;
+
     /*Invalidate the object in their current state*/
-    lv_obj_invalidate(obj);
+    if(scrollbar_only) lv_obj_scrollbar_invalidate(obj);
+    else lv_obj_invalidate(obj);
 
     obj->state = new_state;
     lv_obj_update_layer_type(obj);
@@ -1795,12 +1800,8 @@ static void update_obj_state(lv_obj_t * obj, lv_state_t new_state)
 
     obj_transition_states(obj, prev_state, new_state);
 
-    if(cmp_res == LV_STYLE_STATE_CMP_DIFF_REDRAW && changed_part == LV_PART_SCROLLBAR) {
-        /*A redraw-only change confined to the scrollbar: refresh just that part.
-         *lv_obj_refresh_style() skips the child-subtree refresh for
-         *LV_PART_SCROLLBAR, avoiding a full-subtree style cascade. This is safe
-         *because the scrollbar is drawn by lv_obj and has no styled children.*/
-        lv_obj_refresh_style(obj, LV_PART_SCROLLBAR, LV_STYLE_PROP_ANY);
+    if(scrollbar_only) {
+        lv_obj_scrollbar_invalidate(obj);
     }
     else if(cmp_res == LV_STYLE_STATE_CMP_DIFF_REDRAW) {
         /*Invalidation is not enough, e.g. layer type needs to be updated too*/
