@@ -943,4 +943,21 @@ void test_bidi_colon_outside_numbers_is_not_joined(void)
                         ":12 \xd8\xaa\xd8\xb9\xd8\xa7\xd8\xb3", LV_BASE_DIR_RTL, trailing_positions, 8);
 }
 
+void test_bidi_arabic_decimal_and_thousands_separators_keep_number_order(void)
+{
+    /*"1,234.5" with Arabic-Indic digits and the Arabic thousands and decimal separators*/
+    const char number[] = "\xd9\xa1\xd9\xac\xd9\xa2\xd9\xa3\xd9\xa4\xd9\xab\xd9\xa5";
+    const uint16_t positions[] = {8, 1, 2, 3, 4, 5, 6, 7, 0};
+    char input[32];
+    char expected[32];
+    lv_snprintf(input, sizeof(input), "\xd8\xb9%s\xd8\xb1", number);
+    lv_snprintf(expected, sizeof(expected), "\xd8\xb1%s\xd8\xb9", number);
+    assert_numeric_bidi(input, expected, LV_BASE_DIR_LTR, positions, 9);
+    assert_numeric_bidi(input, expected, LV_BASE_DIR_RTL, positions, 9);
+
+    /*Like the digits, the separators don't choose the base direction*/
+    lv_snprintf(input, sizeof(input), "%sHello", number);
+    TEST_ASSERT_EQUAL(LV_BASE_DIR_LTR, lv_bidi_detect_base_dir(input));
+}
+
 #endif /*LV_BUILD_TEST*/

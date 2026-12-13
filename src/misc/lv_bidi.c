@@ -325,6 +325,7 @@ static bool lv_bidi_letter_is_weak(uint32_t letter)
 {
     return (letter >= '0' && letter <= '9') ||
            (letter >= 0x0660 && letter <= 0x0669) ||
+           letter == 0x066B || letter == 0x066C ||  /*Arabic decimal and thousands separators*/
            (letter >= 0x06F0 && letter <= 0x06F9);
 }
 /**
